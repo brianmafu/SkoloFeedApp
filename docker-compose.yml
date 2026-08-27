@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-skolofeed}
+      POSTGRES_USER: ${POSTGRES_USER:-skolofeed}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    volumes: [skolofeed_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://skolofeed:change-me@postgres:5432/skolofeed}
+      AUTH0_DOMAIN: ${AUTH0_DOMAIN:-}
+      AUTH0_AUDIENCE: ${AUTH0_AUDIENCE:-}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      ALLOWED_ORIGINS: http://localhost:3000,http://localhost:8080
+    ports: ["8000:8000"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+  auth:
+    build: ./auth
+    environment:
+      PORT: 4000
+      NODE_ENV: ${NODE_ENV:-development}
+      AUTH0_DOMAIN: ${AUTH0_DOMAIN:-}
+      AUTH0_AUDIENCE: ${AUTH0_AUDIENCE:-}
+      AUTH0_CLIENT_ID: ${AUTH0_CLIENT_ID:-}
+      AUTH0_CLIENT_SECRET: ${AUTH0_CLIENT_SECRET:-}
+      AUTH0_REDIRECT_URI: http://localhost:3000/callback
+    ports: ["4000:4000"]
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://localhost:4000/health]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+  admin:
+    build:
+      context: ./admin
+      args: {VITE_API_URL: http://localhost:8000/api/v1}
+    ports: ["3000:80"]
+    depends_on: [api, auth]
+    restart: unless-stopped
+  mobile-web:
+    build:
+      context: ./mobile
+      args: {API_BASE_URL: http://localhost:8000/api/v1}
+    ports: ["8080:80"]
+    depends_on: [api, auth]
+    restart: unless-stopped
+volumes:
+  skolofeed_data:

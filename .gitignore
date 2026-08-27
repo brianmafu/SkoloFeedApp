@@ -216,3 +216,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# Node / Flutter
+node_modules/
+dist/
+*.tsbuildinfo
+.dart_tool/
+.flutter-plugins*
+.packages
+coverage/
+.DS_Store
