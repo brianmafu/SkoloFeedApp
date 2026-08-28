@@ -1,98 +1,112 @@
 # SkoloFeed
 
-SkoloFeed is a safe, school-approved short-form feed for South African primary-school communities. This monorepo turns the supplied product reference into a Flutter family app, a React moderation/onboarding dashboard, a FastAPI domain API with Pydantic contracts, and a Node.js Auth0 gateway.
+SkoloFeed is a school communication and content platform for South African schools. It supports a multi-school system with a central platform super admin, school admins, parents, and students.
 
-## What is included
+## Platform scope
 
-- `mobile/` — Flutter Material 3 app with three-step onboarding, categories, responsive feed cards, important notices, offline demo fallback, and live API loading.
-- `admin/` — responsive React + TypeScript dashboard for moderation, school onboarding status, and community metrics.
-- `backend/` — FastAPI, SQLAlchemy, PostgreSQL/SQLite support, Pydantic request/response models, seed data, OpenAPI docs, pagination, moderation, and dashboard APIs.
-- `auth/` — Node.js/Express Auth0 integration with RS256 validation, public client configuration, profile claims, and permission checks.
-- `docs/architecture.md` — Mermaid system, sequence, and entity diagrams.
-- `docker-compose.yml` — PostgreSQL plus all four runnable services.
+- Multi-school architecture with `school_id` scoping on every school-specific resource
+- Super Admin web dashboard for managing schools and platform content
+- School Admin dashboard for managing students, parents, posts, notifications, and moderation
+- Parent and student mobile app experience with a clean school feed
+- Post types: text, images, video, announcements, and audience targeting
+- Comments and likes on approved posts
+- Push notifications for urgent or important school messages
+- RBAC roles: `SUPER_ADMIN`, `SCHOOL_ADMIN`, `PARENT`, `STUDENT`
 
-## Run everything
+## User model
 
-Requirements: Docker with Compose v2.
+### Super Admin
+- Create schools and manage platform-wide settings
+- Activate or deactivate schools
+- View usage and activity across the platform
+- Create global or selected-school announcements
+- Manage school admin accounts
+
+### School Admin
+- Manage their own school only
+- Create posts and upload media
+- Choose the audience for a post
+- Moderate comments
+- Approve or reject content
+- Link parents to students
+
+### Parent
+- Register under a school
+- View content for their children’s school
+- Comment on enabled posts
+- Receive relevant notifications
+
+### Student
+- View approved school posts and announcements
+- Receive school notifications
+- Access student-oriented content only
+
+## Data model summary
+
+```text
+School
+├── School Admin
+├── Parent
+├── Student
+├── ParentStudentRelationship
+├── Post
+│   ├── PostMedia
+│   ├── PostAudience
+│   └── Comment
+├── Notification
+└── User
+```
+
+## Role-based access rules
+
+Every request must validate:
+1. User identity
+2. Role
+3. School membership
+4. Permission for the requested action
+
+Example:
+- A school admin can only create content for their own `school_id`
+- A parent can only view posts for schools connected to their child
+- A super admin can view platform-wide analytics and manage all schools
+
+## Backend API support
+
+The backend includes:
+- `/api/v1/schools` for school registration and management
+- `/api/v1/posts` for school announcements and feed publishing
+- `/api/v1/posts/{post_id}/like` and `DELETE /api/v1/posts/{post_id}/like`
+- `/api/v1/students` for student create/list flows
+- `/api/v1/parents` for parent creation and linking
+- `/api/v1/comments` for comments on posts
+- `/api/v1/notifications` for push-ready notifications
+- `/api/v1/dashboard/stats` for admin metrics
+
+## Flutter app
+
+The mobile app includes a family feed, categories, announcements, and interactive like toggling. It is designed for parents and students to consume school-approved content from their connected school.
+
+## Admin dashboard
+
+The React dashboard shows school metrics, moderation queues, onboarding, and activity at a glance.
+
+## Auth0 gateway
+
+The Node.js service provides Auth0-ready configuration and profile checks for admin and user sessions. It supports the intended universal login flow and RBAC permissions.
+
+## Docker and local launch
 
 ```bash
 cp .env.example .env
 docker compose up --build
 ```
 
-Then open:
-
-- Flutter web preview: http://localhost:8080
+Open:
+- Flutter app: http://localhost:8080
 - Admin dashboard: http://localhost:3000
-- FastAPI Swagger: http://localhost:8000/docs
-- Auth health/config: http://localhost:4000/health and http://localhost:4000/auth/config
+- Backend docs: http://localhost:8000/docs
+- Auth health: http://localhost:4000/health
 
-The stack starts in development mode without Auth0 credentials, so it is immediately explorable. It seeds Lakeview Primary and sample content on first boot. Configure Auth0 before deploying.
+## Architecture
 
-## Auth0 setup
-
-1. Create an Auth0 API with identifier matching `AUTH0_AUDIENCE` and RS256 signing.
-2. Create a Regular Web Application for the admin dashboard and a Native Application for Flutter.
-3. Enable RBAC and “Add Permissions in the Access Token” on the API.
-4. Define `admin:all` and `content:moderate` permissions and assign them to moderator roles.
-5. Add local callback/logout/web-origin URLs for ports `3000` and `8080`.
-6. Fill `.env`, set `ENVIRONMENT=production` and `NODE_ENV=production`, then rebuild.
-
-Auth0 Universal Login is the intended login UI. Secrets belong only in the Node service/environment and must never be compiled into Flutter or React.
-
-## API overview
-
-| Method | Endpoint | Purpose | Access |
-|---|---|---|---|
-| `POST` | `/api/v1/schools/onboard` | Register a school | Public intake |
-| `GET` | `/api/v1/schools` | List onboarded schools | Admin |
-| `PATCH` | `/api/v1/schools/{id}` | Approve/suspend a school | Admin |
-| `GET` | `/api/v1/posts?status=published` | Read the family feed | Public |
-| `POST` | `/api/v1/posts` | Submit content | Admin |
-| `PATCH` | `/api/v1/posts/{id}/moderate` | Approve/reject content | Moderator |
-| `GET` | `/api/v1/dashboard/stats` | Dashboard KPIs | Admin |
-
-FastAPI generates exact schemas and interactive calls at `/docs` and `/openapi.json`.
-
-## Local development without Docker
-
-Backend:
-
-```bash
-cd backend
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload
-```
-
-Admin and auth (in separate terminals):
-
-```bash
-cd admin && npm install && npm run dev
-cd auth && npm install && npm run dev
-```
-
-Flutter (requires the Flutter SDK):
-
-```bash
-cd mobile
-flutter create --platforms android,ios,web .
-flutter pub get
-flutter run --dart-define=API_BASE_URL=http://localhost:8000/api/v1
-```
-
-For an Android emulator, use `http://10.0.2.2:8000/api/v1` as the API URL.
-
-## Verification
-
-```bash
-cd backend && pytest
-cd admin && npm run build
-cd mobile && flutter test
-docker compose config
-```
-
-The design uses code-native icons and shapes rather than embedding the supplied screenshot. That keeps it crisp, responsive, accessible, and separate from the social-media chrome around the product reference.
-
-See [architecture and data-flow diagrams](docs/architecture.md) for deployment boundaries and the content approval lifecycle.
+See `docs/architecture.md` for the platform diagrams and approval flow.

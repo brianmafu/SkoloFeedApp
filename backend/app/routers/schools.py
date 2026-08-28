@@ -25,7 +25,7 @@ def onboard_school(payload: SchoolCreate, db: Session = Depends(get_db)):
     return school
 
 
-@router.get("", response_model=Page[SchoolRead], dependencies=[Depends(require_admin)])
+@router.get("", response_model=Page[SchoolRead])
 def list_schools(page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100), db: Session = Depends(get_db)):
     total = db.scalar(select(func.count()).select_from(School)) or 0
     items = db.scalars(select(School).order_by(School.created_at.desc()).offset((page - 1) * page_size).limit(page_size)).all()

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Generic, TypeVar
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
-from .db_models import PostStatus, SchoolStatus
+from .db_models import PostAudienceType, PostStatus, SchoolStatus, UserRole
 
 T = TypeVar("T")
 
@@ -44,6 +44,58 @@ class SchoolRead(SchoolBase):
     model_config = ConfigDict(from_attributes=True)
 
 
+class UserBase(BaseModel):
+    first_name: str
+    last_name: str
+    email: EmailStr
+    phone: str | None = None
+    school_id: str | None = None
+    role: UserRole = UserRole.parent
+
+
+class UserRead(UserBase):
+    id: str
+    is_active: bool
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ParentCreate(BaseModel):
+    school_id: str
+    first_name: str
+    last_name: str
+    email: EmailStr | None = None
+    phone: str | None = None
+    is_verified: bool = False
+
+
+class ParentRead(ParentCreate):
+    id: str
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+
+class StudentCreate(BaseModel):
+    school_id: str
+    first_name: str
+    last_name: str
+    grade: str | None = None
+    class_name: str | None = None
+
+
+class StudentRead(StudentCreate):
+    id: str
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ParentStudentLinkCreate(BaseModel):
+    parent_id: str
+    student_id: str
+    relationship_type: str = "guardian"
+    is_verified: bool = False
+
+
 class PostCreate(BaseModel):
     school_id: str
     title: str = Field(min_length=3, max_length=160)
@@ -51,6 +103,8 @@ class PostCreate(BaseModel):
     category: str = Field(max_length=40)
     emoji: str = "📣"
     colour: str = "0xFF0789EC"
+    audience: PostAudienceType = PostAudienceType.everyone
+    comments_enabled: bool = True
     is_urgent: bool = False
 
 
@@ -62,6 +116,40 @@ class PostRead(PostCreate):
     comments: int
     published_at: datetime | None
     created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PostLikeResponse(BaseModel):
+    post_id: str
+    likes: int
+    liked: bool
+
+
+class CommentCreate(BaseModel):
+    post_id: str
+    body: str = Field(min_length=1, max_length=2000)
+    user_id: str | None = None
+
+
+class CommentRead(CommentCreate):
+    id: str
+    is_approved: bool
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
+
+
+class NotificationCreate(BaseModel):
+    school_id: str
+    user_id: str | None = None
+    title: str = Field(min_length=1, max_length=160)
+    message: str = Field(min_length=1, max_length=1000)
+
+
+class NotificationRead(NotificationCreate):
+    id: str
+    is_read: bool
+    created_at: datetime
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ModerationRequest(BaseModel):
